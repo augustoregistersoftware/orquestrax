@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"orquestrax/auth"
+	"orquestrax/loki"
 	"orquestrax/redis"
 
 	"github.com/joho/godotenv"
@@ -48,7 +49,9 @@ func main() {
 	fmt.Println("➿ OrquestraX")
 
 	fmt.Println("🤖 Iniciando Redis")
-	redis.InitRedis()
+	if err := redis.InitRedis(); err != nil {
+		log.Fatalf("Falha ao inicializar Redis: %v\nVerifique se o Redis está rodando em REDIS_ADDR (padrão localhost:6379)", err)
+	}
 
 	// chave secreta
 	secretKey := []byte(os.Getenv("JWT_SECRET"))
@@ -57,13 +60,15 @@ func main() {
 	}
 
 	// gerar token
-	token, err := auth.GerarToken("gutin", "1", secretKey)
+	token, err := auth.GerarToken("orquestrax", "1", secretKey)
 	if err != nil {
 		log.Fatalf("Erro ao gerar token: %v", err)
 	}
 	fmt.Println("✅ Token Teste gerado:", token)
 
 	http.HandleFunc("/api/get", JwtMiddleware(redis.CacheHandler))
+	loki.SendToLoki("info", redis.Info, "orquestrax", redis.UrlGlobal, 0)
+
 	http.HandleFunc("/api/cache", redis.CacheHandler)
 
 	fmt.Println("Servidor rodando na porta 8080...")

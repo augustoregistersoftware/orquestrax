@@ -3,11 +3,14 @@ package redis
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io/ioutil"
 	"net/http"
 	"os"
 	"time"
+
+	"orquestrax/loki"
 
 	"github.com/go-redis/redis/v8"
 )
@@ -16,6 +19,9 @@ var (
 	ctx         = context.Background()
 	redisClient *redis.Client
 	cacheTTL    = 10 * time.Minute
+	UrlGlobal   string
+	Info        string
+	ip          string
 )
 
 func getEnv(key, fallback string) string {
@@ -25,16 +31,25 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-func InitRedis() {
+func InitRedis() error {
 	addr := getEnv("REDIS_ADDR", "localhost:6379")
 	redisClient = redis.NewClient(&redis.Options{
 		Addr: addr,
 	})
-	err := redisClient.Ping(ctx).Err()
-	if err != nil {
-		panic("Não conseguiu conectar no Redis: " + err.Error())
+
+	var err error
+	// Tentar 3 vezes com backoff simples
+	for i := 1; i <= 3; i++ {
+		err = redisClient.Ping(ctx).Err()
+		if err == nil {
+			fmt.Println("\u2705 Conectado no Redis:", addr)
+			return nil
+		}
+		fmt.Printf("Erro ao conectar no Redis (tentativa %d/3): %v\n", i, err)
+		time.Sleep(time.Duration(i) * time.Second)
 	}
-	fmt.Println("✅ Conectado no Redis:", addr)
+
+	return fmt.Errorf("Não conseguiu conectar no Redis: %w", err)
 }
 
 func getAPIData(url string) ([]byte, error) {
@@ -48,6 +63,7 @@ func getAPIData(url string) ([]byte, error) {
 
 func updateCacheIfChanged(url string) {
 	data, err := getAPIData(url)
+	UrlGlobal = url
 	if err != nil {
 		fmt.Println("❌ Erro ao atualizar cache:", err)
 		return
@@ -67,6 +83,9 @@ func updateCacheIfChanged(url string) {
 	fmt.Println("♻️ Atualizando cache:", url)
 	redisClient.Set(ctx, cacheKey, data, cacheTTL)
 	redisClient.Set(ctx, hashKey, newHash, cacheTTL)
+
+	loki.SendToLoki("info", Info, "orquestrax", UrlGlobal, 0)
+
 }
 
 func CacheHandler(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +93,24 @@ func CacheHandler(w http.ResponseWriter, r *http.Request) {
 	if url == "" {
 		http.Error(w, "Parametro 'url' é obrigatório", http.StatusBadRequest)
 		return
+	}
+
+	UrlGlobal = url
+
+	info := map[string]string{
+		"method":    r.Method,
+		"path":      r.URL.Path,
+		"query":     r.URL.RawQuery,
+		"userAgent": r.UserAgent(),
+	}
+	jsonData, err := json.Marshal(info)
+
+	if err != nil {
+		fmt.Println("Erro ao gerar JSON:", err)
+	} else {
+		Info = string(jsonData)
+
+		loki.SendToLoki("info", Info, "orquestrax", UrlGlobal, 0)
 	}
 
 	cacheKey := fmt.Sprintf("cache:data:%s", url)
