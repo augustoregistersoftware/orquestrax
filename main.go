@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"orquestrax/auth"
+	"orquestrax/core"
 	"orquestrax/loki"
 	"orquestrax/redis"
 
@@ -46,7 +47,7 @@ func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("Nenhum arquivo .env encontrado, usando variáveis do sistema")
 	}
-	fmt.Println("➿ OrquestraX")
+	core.Banner()
 
 	fmt.Println("🤖 Iniciando Redis")
 	if err := redis.InitRedis(); err != nil {
@@ -66,10 +67,10 @@ func main() {
 	}
 	fmt.Println("✅ Token Teste gerado:", token)
 
-	http.HandleFunc("/api/get", JwtMiddleware(redis.CacheHandler))
-	loki.SendToLoki("info", redis.Info, "orquestrax", redis.UrlGlobal, 0)
+	http.HandleFunc("/api/get", JwtMiddleware(redis.CacheHandler))        // Rota protegida com JWT e Cacheamento
+	loki.SendToLoki("info", redis.Info, "orquestrax", redis.UrlGlobal, 0) // Envia log para Loki
 
-	http.HandleFunc("/api/cache", redis.CacheHandler)
+	http.HandleFunc("/api/cache", redis.CacheHandler) // Rota sem autenticação para testes
 
 	fmt.Println("Servidor rodando na porta 8080...")
 	log.Fatal(http.ListenAndServe(":8080", nil))
