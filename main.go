@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"orquestrax/auth"
 	"orquestrax/core"
@@ -23,6 +24,7 @@ func JwtMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "Authorization header missing", http.StatusUnauthorized)
 			return
 		}
+
 		var token string
 		fmt.Sscanf(authHeader, "Bearer %s", &token)
 
@@ -31,15 +33,16 @@ func JwtMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			log.Fatal("JWT_SECRET não definido")
 		}
 		claims, err := auth.ValidarToken(token, secretKey)
-
 		if err != nil {
 			http.Error(w, "Invalid token", http.StatusUnauthorized)
 			return
-		} else {
-			fmt.Println("✅ Token válido para usuário:", claims.Username)
 		}
 
-		next.ServeHTTP(w, r)
+		limiterMiddleware := redis.RedisRateLimitMiddleware(2, 10*time.Second, token)
+
+		fmt.Println("✅ Token válido para usuário:", claims.Username)
+
+		limiterMiddleware(next).ServeHTTP(w, r)
 	}
 }
 

@@ -51,6 +51,28 @@ services:
     networks:
       - app-net
 
+
+  caddy:
+    image: caddy:latest
+    container_name: caddy
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - type: bind
+        source: C:/orquestrax/caddy_logs
+        target: /var/log/caddy
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
 networks:
   app-net:
     driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

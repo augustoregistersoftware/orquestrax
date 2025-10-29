@@ -32,7 +32,7 @@ func getEnv(key, fallback string) string {
 }
 
 func InitRedis() error {
-	addr := getEnv("REDIS_ADDR", "localhost:6379")
+	addr := getEnv("REDIS_ADDR", "localhost:6378")
 	redisClient = redis.NewClient(&redis.Options{
 		Addr: addr,
 	})
@@ -141,4 +141,31 @@ func CacheHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Atualiza em background
 	go updateCacheIfChanged(url)
+}
+
+func RedisRateLimitMiddleware(limit int, window time.Duration, key string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			key := key
+
+			count, err := redisClient.Incr(ctx, key).Result()
+			if err != nil {
+				http.Error(w, "Redis error", http.StatusInternalServerError)
+				return
+			}
+
+			if count == 1 {
+				redisClient.Expire(ctx, key, window)
+			}
+
+			if count > int64(limit) {
+				fmt.Println("🚨 Too Many Requests for Token: ", key)
+
+				http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
 }
