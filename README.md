@@ -1,5 +1,4 @@
 ![Descrição da imagem](./img/logo.png)
-﻿# OrquestraX
 
 ## Sobre OrquestraX
 
