@@ -1,4 +1,4 @@
-<img width="724" height="314" alt="imagemorquestrax" src="https://github.com/user-attachments/assets/198d7023-4346-492d-b1bf-d755bffdaa97" />
+![Descrição da imagem](./img/logo.png)
 ﻿# OrquestraX
 
 ## Sobre OrquestraX
